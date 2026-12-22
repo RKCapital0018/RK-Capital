@@ -1,164 +1,33 @@
-document.addEventListener("DOMContentLoaded", () => {
-  const loader = document.getElementById("pageLoader");
-  const header = document.getElementById("siteHeader");
-  const menuToggle = document.getElementById("menuToggle");
-  const mobileMenu = document.getElementById("mobileMenu");
-  const leadForm = document.getElementById("leadForm");
-  const formSuccess = document.getElementById("formSuccess");
+const KEY='rkcapital_crm_v1';let db=load();let mode='',editId=null;
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{leads:[],cases:[],txns:[]}}catch(e){return{leads:[],cases:[],txns:[]}}}function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+const $=id=>document.getElementById(id);const money=n=>'₹'+(Number(n||0)).toLocaleString('en-IN');const today=()=>new Date().toISOString().slice(0,10);const uid=p=>p+'-'+Date.now().toString().slice(-7);function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2400)}
+$('today').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const schemas={lead:[['name','Client Full Name','text',1],['mobile','Mobile Number','tel',1],['city','City / Location','text'],['source','Lead Source','select',['Walk-in','Referral','WhatsApp','Calling','Social Media','Other']],['requirement','Loan Requirement','select',['Personal Loan','Business Loan','Home Loan','Loan Against Property','Vehicle Loan','MSME Loan','Other']],['amount','Required Loan Amount (₹)','number'],['status','Lead Status','select',['New','Contacted','Follow-up','Documents Pending','Converted','Not Interested']],['followup','Next Follow-up Date','date'],['assigned','Assigned To','text'],['notes','Notes','textarea']],case:[['leadName','Client Name','text',1],['mobile','Mobile Number','tel'],['bank','Bank / NBFC','text'],['product','Loan Product','select',['Personal Loan','Business Loan','Home Loan','LAP','Vehicle Loan','MSME Loan','Other']],['requested','Requested Amount (₹)','number'],['sanctioned','Sanctioned Amount (₹)','number'],['status','Case Status','select',['Login','Under Process','Documents Pending','Sanctioned','Disbursed','Rejected','Closed']],['loginDate','Login Date','date'],['disbursalDate','Disbursal Date','date'],['caseOwner','Case Handler','text'],['notes','Case Notes','textarea']],txn:[['date','Transaction Date','date',1],['type','Transaction Type','select',['Income','Expense'],1],['category','Category','select',['Commission','Login Fees','Office Rent','Salary','Travel','Marketing','Utilities','Other']],['description','Description','text'],['amount','Amount (₹)','number',1]]};
+function openForm(type,item=null){mode=type;editId=item?.id||null;let title=type==='lead'?'Client Lead':type==='case'?'Loan Case':'Office Transaction';$('modalTitle').textContent=(item?'Edit ':'Add ')+title;let html='';for(const [key,label,kind,opts] of schemas[type]){let val=item?.[key]??(key==='date'||key==='followup'?today():'');let required=opts===1?'required':'';html+=`<div class="field ${kind==='textarea'?'full':''}"><label>${label}${required?' *':''}</label>`;if(kind==='select'){html+=`<select name="${key}" ${required}><option value="">Select…</option>${opts.map(o=>`<option ${val===o?'selected':''}>${o}</option>`).join('')}</select>`}else if(kind==='textarea'){html+=`<textarea name="${key}" rows="3" placeholder="Enter details">${esc(val)}</textarea>`}else{html+=`<input name="${key}" type="${kind}" value="${esc(val)}" ${required} ${kind==='number'?'min="0" step="1"':''} placeholder="${label}">`}html+='</div>'}$('formFields').innerHTML=html;$('modal').classList.add('show')}
+function closeForm(){$('modal').classList.remove('show')}$('closeModal').onclick=closeForm;$('cancelModal').onclick=closeForm;
+$('recordForm').onsubmit=e=>{e.preventDefault();let data=Object.fromEntries(new FormData(e.target).entries());for(let k of ['amount','requested','sanctioned'])if(k in data)data[k]=Number(data[k]||0);let arr=mode==='lead'?db.leads:mode==='case'?db.cases:db.txns;if(editId){let i=arr.findIndex(x=>x.id===editId);if(i>=0)arr[i]={...arr[i],...data,updatedAt:new Date().toISOString()}}else arr.unshift({id:uid(mode==='lead'?'LD':mode==='case'?'CS':'TX'),...data,createdAt:new Date().toISOString()});save();closeForm();toast('Record saved successfully')};
+function pill(s){let c=['Disbursed','Converted','Income'].includes(s)?'green':['Rejected','Not Interested','Expense'].includes(s)?'red':['Sanctioned','Follow-up'].includes(s)?'gold':'';return `<span class="pill ${c}">${esc(s||'—')}</span>`}
+function actions(type,id){return `<button class="secondary small" onclick="editRecord('${type}','${id}')">Edit</button> <button class="danger small" onclick="deleteRecord('${type}','${id}')">Delete</button>`}window.editRecord=(t,id)=>{let a=t==='lead'?db.leads:t==='case'?db.cases:db.txns;openForm(t,a.find(x=>x.id===id))};window.deleteRecord=(t,id)=>{if(!confirm('Delete this record permanently from this browser?'))return;let k=t==='lead'?'leads':t==='case'?'cases':'txns';db[k]=db[k].filter(x=>x.id!==id);save();toast('Record deleted')};
+function renderLeads(){let q=($('leadSearch')?.value||'').toLowerCase(),f=$('leadFilter')?.value||'';let a=db.leads.filter(x=>(!f||x.status===f)&&[x.id,x.name,x.mobile,x.city].join(' ').toLowerCase().includes(q));$('leadsTable').innerHTML=a.map(x=>`<tr><td>${esc(x.id)}</td><td><b>${esc(x.name)}</b><br><small class="muted">${esc(x.city)}</small></td><td>${esc(x.mobile)}</td><td>${esc(x.requirement)}</td><td>${money(x.amount)}</td><td>${pill(x.status)}</td><td>${esc(x.followup||'—')}</td><td>${actions('lead',x.id)}</td></tr>`).join('');$('leadsEmpty').classList.toggle('hidden',a.length>0)}
+function renderCases(){let q=($('caseSearch')?.value||'').toLowerCase(),f=$('caseFilter')?.value||'';let a=db.cases.filter(x=>(!f||x.status===f)&&[x.id,x.leadName,x.mobile,x.bank].join(' ').toLowerCase().includes(q));$('casesTable').innerHTML=a.map(x=>`<tr><td>${esc(x.id)}</td><td><b>${esc(x.leadName)}</b><br><small class="muted">${esc(x.mobile)}</small></td><td>${esc(x.bank)}</td><td>${esc(x.product)}</td><td>${money(x.requested)}</td><td>${money(x.sanctioned)}</td><td>${pill(x.status)}</td><td>${actions('case',x.id)}</td></tr>`).join('');$('casesEmpty').classList.toggle('hidden',a.length>0)}
+function renderFollowups(){let a=db.leads.filter(x=>x.followup&&x.status!=='Converted'&&x.status!=='Not Interested').sort((x,y)=>x.followup.localeCompare(y.followup));$('followupList').innerHTML=a.length?a.map(x=>`<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.mobile)} · ${esc(x.requirement)}</div></div><div style="text-align:right"><b>${esc(x.followup)}</b><div>${x.followup<today()?'<span class="danger-text">Overdue</span>':x.followup===today()?'<span style="color:var(--gold)">Due today</span>':'<span class="muted">Upcoming</span>'}</div></div>${actions('lead',x.id)}</div>`).join(''):'<div class="empty">No pending follow-ups.</div>'}
+function renderTxns(){let a=db.txns;$('txnTable').innerHTML=a.map(x=>`<tr><td>${esc(x.date)}</td><td>${pill(x.type)}</td><td>${esc(x.category)}</td><td>${esc(x.description)}</td><td>${money(x.amount)}</td><td>${actions('txn',x.id)}</td></tr>`).join('');$('txnEmpty').classList.toggle('hidden',a.length>0);let inc=a.filter(x=>x.type==='Income').reduce((s,x)=>s+x.amount,0),out=a.filter(x=>x.type==='Expense').reduce((s,x)=>s+x.amount,0);$('totalIncome').textContent=money(inc);$('totalExpense').textContent=money(out);$('netBalance').textContent=money(inc-out);$('txnCount').textContent=a.length}
+function render(){let active=db.cases.filter(x=>!['Disbursed','Rejected','Closed'].includes(x.status)).length,due=db.leads.filter(x=>x.followup&&x.followup<=today()&&!['Converted','Not Interested'].includes(x.status)).length,dis=db.cases.filter(x=>x.status==='Disbursed').reduce((s,x)=>s+(x.sanctioned||x.requested||0),0);$('statLeads').textContent=db.leads.length;$('statActive').textContent=active;$('statDue').textContent=due;$('statDisbursed').textContent=money(dis);let recent=db.leads.slice(0,5);$('recentLeads').innerHTML=recent.length?recent.map(x=>`<div style="padding:9px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.mobile)}</div></div>${pill(x.status)}</div>`).join(''):'<div class="empty">No leads yet.</div>';let ups=db.leads.filter(x=>x.followup&&x.followup>=today()).sort((a,b)=>a.followup.localeCompare(b.followup)).slice(0,5);$('upcoming').innerHTML=ups.length?ups.map(x=>`<div style="padding:9px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between"><b>${esc(x.name)}</b><span class="muted">${esc(x.followup)}</span></div>`).join(''):'<div class="empty">No upcoming follow-ups.</div>';renderLeads();renderCases();renderFollowups();renderTxns()}
+function page(p){document.querySelectorAll('[id$="Page"]').forEach(x=>x.classList.add('hidden'));$(p+'Page').classList.remove('hidden');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('pageTitle').textContent=({dashboard:'Dashboard Overview',leads:'Client Leads',cases:'Loan Case Tracker',followups:'Follow-up Register',accounts:'Office Accounts'})[p]}
+document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>page(b.dataset.page));document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>page(b.dataset.goto));$('addLead').onclick=$('addLeadTop').onclick=$('quickLead').onclick=()=>openForm('lead');$('addCase').onclick=$('quickCase').onclick=()=>openForm('case');$('addTxn').onclick=$('quickTxn').onclick=()=>openForm('txn');$('leadSearch').oninput=renderLeads;$('leadFilter').onchange=renderLeads;$('caseSearch').oninput=renderCases;$('caseFilter').onchange=renderCases;
+$('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='RK_Capital_CRM_Backup_'+today()+'.json';a.click();URL.revokeObjectURL(url);toast('Backup downloaded')};
+render();
 
-  window.setTimeout(() => loader.classList.add("hidden"), 550);
-
-  window.addEventListener("scroll", () => {
-    header.classList.toggle("scrolled", window.scrollY > 25);
-  }, { passive: true });
-
-  menuToggle.addEventListener("click", () => {
-    const isOpen = mobileMenu.classList.toggle("open");
-    menuToggle.setAttribute("aria-expanded", String(isOpen));
-  });
-
-  mobileMenu.querySelectorAll("a").forEach(link => {
-    link.addEventListener("click", () => {
-      mobileMenu.classList.remove("open");
-      menuToggle.setAttribute("aria-expanded", "false");
-    });
-  });
-
-  const observer = new IntersectionObserver((entries, obs) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("visible");
-        obs.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.12 });
-
-  document.querySelectorAll(".reveal").forEach(el => observer.observe(el));
-
-  const counters = document.querySelectorAll("[data-counter]");
-  const counterObserver = new IntersectionObserver((entries, obs) => {
-    entries.forEach(entry => {
-      if (!entry.isIntersecting) return;
-      const el = entry.target;
-      const target = Number(el.dataset.counter);
-      let current = 0;
-      const duration = 1100;
-      const start = performance.now();
-
-      function tick(now) {
-        const progress = Math.min((now - start) / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        current = Math.floor(target * eased);
-        el.textContent = current + "+";
-        if (progress < 1) requestAnimationFrame(tick);
-        else el.textContent = target + "+";
-      }
-      requestAnimationFrame(tick);
-      obs.unobserve(el);
-    });
-  }, { threshold: 0.6 });
-
-  counters.forEach(el => counterObserver.observe(el));
-
-  leadForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-
-    const formData = new FormData(leadForm);
-    const name = formData.get("name");
-    const phone = formData.get("phone");
-    const city = formData.get("city");
-    const loan = formData.get("loan");
-    const amount = formData.get("amount");
-    const occupation = formData.get("occupation");
-    const message = formData.get("message");
-
-    const text =
-      `RK Capital Website Enquiry%0A%0A` +
-      `Name: ${encodeURIComponent(name)}%0A` +
-      `Mobile: ${encodeURIComponent(phone)}%0A` +
-      `City: ${encodeURIComponent(city)}%0A` +
-      `Requirement: ${encodeURIComponent(loan)}%0A` +
-      `Amount: ${encodeURIComponent(amount || "Not specified")}%0A` +
-      `Occupation: ${encodeURIComponent(occupation || "Not specified")}%0A` +
-      `Message: ${encodeURIComponent(message || "Not specified")}`;
-
-    // IMPORTANT: Replace the number below with RK Capital's official WhatsApp number.
-    const whatsappNumber = "91XXXXXXXXXX";
-
-    if (whatsappNumber.includes("X")) {
-      formSuccess.textContent = "Form design is ready. Add RK Capital's official WhatsApp number in script.js to activate enquiry forwarding.";
-      formSuccess.classList.add("show");
-      return;
-    }
-
-    window.open(`https://wa.me/${whatsappNumber}?text=${text}`, "_blank");
-    formSuccess.textContent = "Your enquiry has been prepared. WhatsApp is opening.";
-    formSuccess.classList.add("show");
-  });
-});
-
-/* RK_CAPITAL_PHASE1_TOOLS */
-(function(){
-  const money = n => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(Math.max(0,n));
-  const num = id => Number(document.getElementById(id)?.value || 0);
-  const validLoan = v => Number.isFinite(v) && v >= 1000;
-  function emi(principal, annualRate, years){
-    const months = Math.round(years*12), r=annualRate/1200;
-    if(!principal || !months || !r) return principal/months;
-    const f=Math.pow(1+r,months);
-    return principal*r*f/(f-1);
-  }
-  function showError(id,msg){ const el=document.getElementById(id); if(el) el.textContent=msg||""; }
-
-  const emiForm=document.getElementById("emiCalculator");
-  function calculateEMI(){
-    const p=num("emiAmount"), rate=num("emiRate"), years=num("emiTenure");
-    if(!validLoan(p)||rate<=0||years<=0){showError("emiError","Enter a valid loan amount, interest rate and tenure.");return false;}
-    const months=Math.round(years*12), monthly=emi(p,rate,years), total=monthly*months;
-    document.getElementById("emiMonthly").textContent=money(monthly);
-    document.getElementById("emiInterest").textContent=money(total-p);
-    document.getElementById("emiTotal").textContent=money(total);
-    showError("emiError","");
-    return true;
-  }
-  if(emiForm) emiForm.addEventListener("submit",e=>{e.preventDefault();calculateEMI();});
-
-  const affordForm=document.getElementById("loanAmountCalculator");
-  function calculateAfford(){
-    const payment=num("affordEmi"), rate=num("affordRate"), years=num("affordTenure");
-    if(payment<=0||rate<=0||years<=0){showError("affordError","Enter a valid EMI, interest rate and tenure.");return false;}
-    const months=Math.round(years*12), r=rate/1200;
-    const principal = r ? payment*(1-Math.pow(1+r,-months))/r : payment*months;
-    const total=payment*months;
-    document.getElementById("affordAmount").textContent=money(principal);
-    document.getElementById("affordTotal").textContent=money(total);
-    showError("affordError","");
-    return true;
-  }
-  if(affordForm) affordForm.addEventListener("submit",e=>{e.preventDefault();calculateAfford();});
-
-  const scheduleBtn=document.getElementById("showSchedule");
-  const wrap=document.getElementById("scheduleWrap");
-  function buildSchedule(){
-    if(!calculateEMI()) return;
-    const p=num("emiAmount"), rate=num("emiRate"), years=num("emiTenure"), months=Math.round(years*12);
-    let balance=p, monthly=emi(p,rate,years), annualP=0, annualI=0, rows="";
-    const r=rate/1200;
-    for(let m=1;m<=months;m++){
-      const interest=balance*r;
-      let principal=monthly-interest;
-      if(m===months) principal=balance;
-      balance=Math.max(0,balance-principal);
-      annualP+=principal; annualI+=interest;
-      if(m%12===0||m===months){
-        rows += `<tr><td>Year ${Math.ceil(m/12)}</td><td>${money(annualP)}</td><td>${money(annualI)}</td><td>${money(balance)}</td></tr>`;
-        annualP=0; annualI=0;
-      }
-    }
-    document.getElementById("scheduleBody").innerHTML=rows;
-    document.getElementById("scheduleMeta").textContent=`${money(p)} • ${rate.toFixed(1)}% • ${years} years`;
-    wrap.classList.add("is-visible");
-  }
-  if(scheduleBtn) scheduleBtn.addEventListener("click",buildSchedule);
-  calculateEMI(); calculateAfford();
-})();
+// Import a backup exported from the earlier RK Capital CRM.
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{
+  const file=e.target.files?.[0]; if(!file)return;
+  try{
+    const incoming=JSON.parse(await file.text());
+    if(!incoming || !Array.isArray(incoming.leads) || !Array.isArray(incoming.cases) || !Array.isArray(incoming.txns)) throw new Error('Invalid backup format');
+    if(!confirm(`Import ${incoming.leads.length} leads, ${incoming.cases.length} loan cases and ${incoming.txns.length} transactions? This replaces records currently saved in this browser.`)) return;
+    db={leads:incoming.leads,cases:incoming.cases,txns:incoming.txns};
+    localStorage.setItem(KEY,JSON.stringify(db)); render(); toast('Backup imported successfully');
+  }catch(err){alert('Backup file read nahi ho payi. Please RK Capital CRM ka original JSON backup select karein.');}
+  finally{e.target.value='';}
+};
