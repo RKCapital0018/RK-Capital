@@ -1,11 +1,34 @@
 const KEY='rkcapital_crm_v1';let db=load();let mode='',editId=null;
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{leads:[],cases:[],txns:[]}}catch(e){return{leads:[],cases:[],txns:[]}}}function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+function emptyDB(){return{leads:[],cases:[],txns:[]}}
+function load(){try{const raw=localStorage.getItem(KEY);if(!raw)return emptyDB();const parsed=JSON.parse(raw);return{leads:Array.isArray(parsed.leads)?parsed.leads:[],cases:Array.isArray(parsed.cases)?parsed.cases:[],txns:Array.isArray(parsed.txns)?parsed.txns:[]}}catch(e){console.error('CRM load error:',e);return emptyDB()}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db));render();return true}catch(e){console.error('CRM save error:',e);alert('Data save nahi ho paya. Browser storage blocked ya full ho sakta hai. Browser settings check karein aur turant Export Backup try karein.');return false}}
 const $=id=>document.getElementById(id);const money=n=>'₹'+(Number(n||0)).toLocaleString('en-IN');const today=()=>new Date().toISOString().slice(0,10);const uid=p=>p+'-'+Date.now().toString().slice(-7);function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2400)}
 $('today').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const schemas={lead:[['name','Client Full Name','text',1],['mobile','Mobile Number','tel',1],['city','City / Location','text'],['source','Lead Source','select',['Walk-in','Referral','WhatsApp','Calling','Social Media','Other']],['requirement','Loan Requirement','select',['Personal Loan','Business Loan','Home Loan','Loan Against Property','Vehicle Loan','MSME Loan','Other']],['amount','Required Loan Amount (₹)','number'],['status','Lead Status','select',['New','Contacted','Follow-up','Documents Pending','Converted','Not Interested']],['followup','Next Follow-up Date','date'],['assigned','Assigned To','text'],['notes','Notes','textarea']],case:[['leadName','Client Name','text',1],['mobile','Mobile Number','tel'],['bank','Bank / NBFC','text'],['product','Loan Product','select',['Personal Loan','Business Loan','Home Loan','LAP','Vehicle Loan','MSME Loan','Other']],['requested','Requested Amount (₹)','number'],['sanctioned','Sanctioned Amount (₹)','number'],['status','Case Status','select',['Login','Under Process','Documents Pending','Sanctioned','Disbursed','Rejected','Closed']],['loginDate','Login Date','date'],['disbursalDate','Disbursal Date','date'],['caseOwner','Case Handler','text'],['notes','Case Notes','textarea']],txn:[['date','Transaction Date','date',1],['type','Transaction Type','select',['Income','Expense'],1],['category','Category','select',['Commission','Login Fees','Office Rent','Salary','Travel','Marketing','Utilities','Other']],['description','Description','text'],['amount','Amount (₹)','number',1]]};
 function openForm(type,item=null){mode=type;editId=item?.id||null;let title=type==='lead'?'Client Lead':type==='case'?'Loan Case':'Office Transaction';$('modalTitle').textContent=(item?'Edit ':'Add ')+title;let html='';for(const [key,label,kind,opts] of schemas[type]){let val=item?.[key]??(key==='date'||key==='followup'?today():'');let required=opts===1?'required':'';html+=`<div class="field ${kind==='textarea'?'full':''}"><label>${label}${required?' *':''}</label>`;if(kind==='select'){html+=`<select name="${key}" ${required}><option value="">Select…</option>${opts.map(o=>`<option ${val===o?'selected':''}>${o}</option>`).join('')}</select>`}else if(kind==='textarea'){html+=`<textarea name="${key}" rows="3" placeholder="Enter details">${esc(val)}</textarea>`}else{html+=`<input name="${key}" type="${kind}" value="${esc(val)}" ${required} ${kind==='number'?'min="0" step="1"':''} placeholder="${label}">`}html+='</div>'}$('formFields').innerHTML=html;$('modal').classList.add('show')}
 function closeForm(){$('modal').classList.remove('show')}$('closeModal').onclick=closeForm;$('cancelModal').onclick=closeForm;
-$('recordForm').onsubmit=e=>{e.preventDefault();let data=Object.fromEntries(new FormData(e.target).entries());for(let k of ['amount','requested','sanctioned'])if(k in data)data[k]=Number(data[k]||0);let arr=mode==='lead'?db.leads:mode==='case'?db.cases:db.txns;if(editId){let i=arr.findIndex(x=>x.id===editId);if(i>=0)arr[i]={...arr[i],...data,updatedAt:new Date().toISOString()}}else arr.unshift({id:uid(mode==='lead'?'LD':mode==='case'?'CS':'TX'),...data,createdAt:new Date().toISOString()});save();closeForm();toast('Record saved successfully')};
+$('recordForm').onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const form=e.currentTarget;
+    if(!form.reportValidity())return;
+    const data=Object.fromEntries(new FormData(form).entries());
+    for(const k of ['amount','requested','sanctioned'])if(k in data)data[k]=Number(data[k]||0);
+    const arr=mode==='lead'?db.leads:mode==='case'?db.cases:db.txns;
+    if(!Array.isArray(arr))throw new Error('CRM record list missing');
+    if(editId){
+      const i=arr.findIndex(x=>x.id===editId);
+      if(i<0)throw new Error('Record not found for update');
+      arr[i]={...arr[i],...data,updatedAt:new Date().toISOString()};
+    }else{
+      arr.unshift({id:uid(mode==='lead'?'LD':mode==='case'?'CS':'TX'),...data,createdAt:new Date().toISOString()});
+    }
+    if(save()){closeForm();toast(mode==='lead'?'Lead saved successfully':mode==='case'?'Loan case saved successfully':'Transaction saved successfully')}
+  }catch(err){
+    console.error('CRM form submit error:',err);
+    alert('Record save karte waqt error aaya: '+(err.message||'Unknown error')+'. Page refresh karne se pehle Export Backup try karein.');
+  }
+};
 function pill(s){let c=['Disbursed','Converted','Income'].includes(s)?'green':['Rejected','Not Interested','Expense'].includes(s)?'red':['Sanctioned','Follow-up'].includes(s)?'gold':'';return `<span class="pill ${c}">${esc(s||'—')}</span>`}
 function actions(type,id){return `<button class="secondary small" onclick="editRecord('${type}','${id}')">Edit</button> <button class="danger small" onclick="deleteRecord('${type}','${id}')">Delete</button>`}window.editRecord=(t,id)=>{let a=t==='lead'?db.leads:t==='case'?db.cases:db.txns;openForm(t,a.find(x=>x.id===id))};window.deleteRecord=(t,id)=>{if(!confirm('Delete this record permanently from this browser?'))return;let k=t==='lead'?'leads':t==='case'?'cases':'txns';db[k]=db[k].filter(x=>x.id!==id);save();toast('Record deleted')};
 function renderLeads(){let q=($('leadSearch')?.value||'').toLowerCase(),f=$('leadFilter')?.value||'';let a=db.leads.filter(x=>(!f||x.status===f)&&[x.id,x.name,x.mobile,x.city].join(' ').toLowerCase().includes(q));$('leadsTable').innerHTML=a.map(x=>`<tr><td>${esc(x.id)}</td><td><b>${esc(x.name)}</b><br><small class="muted">${esc(x.city)}</small></td><td>${esc(x.mobile)}</td><td>${esc(x.requirement)}</td><td>${money(x.amount)}</td><td>${pill(x.status)}</td><td>${esc(x.followup||'—')}</td><td>${actions('lead',x.id)}</td></tr>`).join('');$('leadsEmpty').classList.toggle('hidden',a.length>0)}
@@ -27,7 +50,7 @@ $('importFile').onchange=async e=>{
     if(!incoming || !Array.isArray(incoming.leads) || !Array.isArray(incoming.cases) || !Array.isArray(incoming.txns)) throw new Error('Invalid backup format');
     if(!confirm(`Import ${incoming.leads.length} leads, ${incoming.cases.length} loan cases and ${incoming.txns.length} transactions? This replaces records currently saved in this browser.`)) return;
     db={leads:incoming.leads,cases:incoming.cases,txns:incoming.txns};
-    localStorage.setItem(KEY,JSON.stringify(db)); render(); toast('Backup imported successfully');
+    if(!save())throw new Error('Browser storage write failed'); toast('Backup imported successfully');
   }catch(err){alert('Backup file read nahi ho payi. Please RK Capital CRM ka original JSON backup select karein.');}
   finally{e.target.value='';}
 };
